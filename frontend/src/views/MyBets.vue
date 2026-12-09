@@ -43,6 +43,8 @@
       </div>
     </div>
 
+    <MyBetsClv :sport="store.sport" />
+
     <div class="mb-3 inline-flex overflow-hidden rounded-lg border border-slate-300 text-sm">
       <button
         v-for="f in filters" :key="f.key"
@@ -96,6 +98,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMyBetsStore } from '../stores/mybets.js'
+import MyBetsClv from '../components/MyBetsClv.vue'
 
 const store = useMyBetsStore()
 const route = useRoute()

@@ -46,6 +46,13 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=422, detail=str(e))
         return {"id": str(bet.id), "status": bet.status}
 
+    @r.get("/clv")
+    def user_bets_clv(sport: Optional[str] = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
+        """Closing Line Value of the registered bets: the price taken against the closing line."""
+        from src.application.user_bet_clv_service import report
+
+        return report(db, sport)
+
     @r.delete("/{bet_id}")
     def delete_bet(bet_id: str, db: Session = Depends(get_db)) -> Dict[str, Any]:
         try:
