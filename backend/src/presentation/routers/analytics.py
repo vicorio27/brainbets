@@ -55,6 +55,16 @@ def get_router() -> APIRouter:
 
         return league_tables(db, league=league, window=window)
 
+    @r.get("/football-clv")
+    def get_football_clv(
+        days: int = Query(120, ge=7, le=1095),
+        db: Session = Depends(get_db),
+    ):
+        """Closing Line Value of the football predictions: our price against the closing line."""
+        from src.application.football_clv_service import report
+
+        return report(db, days=days)
+
     @r.get("/lab")
     def get_lab():
         """Shadow models under test against the bookmaker (read from the

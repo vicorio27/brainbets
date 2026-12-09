@@ -81,6 +81,8 @@
       </div>
     </details>
 
+    <FootballClv />
+
     <p v-if="loading" class="text-sm text-slate-500">Cargando…</p>
     <p v-else-if="error" class="text-sm text-amber-800">No se pudo cargar: {{ error }}</p>
     <div v-else-if="!matches.length" class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
@@ -107,6 +109,7 @@
 import { computed, onMounted, ref } from 'vue'
 import api from '../stores/api.js'
 import FootballCard from '../components/FootballCard.vue'
+import FootballClv from '../components/FootballClv.vue'
 import FootballTeamMetricsTable from '../components/FootballTeamMetricsTable.vue'
 import ComboBar from '../components/ComboBar.vue'
 import FootballBetModes from '../components/FootballBetModes.vue'
