@@ -32,6 +32,8 @@ REASONS = {
     "lack of fitness": "falta de forma", "off the roster": "fuera de la lista", "red card": "tarjeta roja",
     "coach's decision": "decisión técnica", "surgery": "cirugía", "ill": "enfermo", "virus": "virus",
     "bereavement": "duelo", "food poisoning": "intoxicación alimentaria",
+    "head injury": "lesión de cabeza", "leg injury": "lesión de pierna", "shoulder injury": "lesión de hombro",
+    "inactive": "inactivo", "loan agreement": "acuerdo de cesión", "yellow cards": "acumulación de amarillas",
 }
 
 

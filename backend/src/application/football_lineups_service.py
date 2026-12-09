@@ -11,6 +11,7 @@ usually knows them already.
 import logging
 import os
 from datetime import datetime, timedelta, timezone
+import unicodedata
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session, joinedload
@@ -23,6 +24,28 @@ from src.timezone import BOGOTA_TZ, to_bogota
 LINEUP_MINUTES = 120          # collect line-ups when a match starts within this window
 BACKFILL_DAYS = 14            # finished matches looked up by the manual backfill
 UPCOMING_DAYS = 2             # scheduled matches looked up by the manual backfill
+
+
+def _player_key(name: Optional[str]) -> str:
+    if not name:
+        return ""
+    text = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode("ascii")
+    return " ".join(text.lower().replace(".", " ").split())
+
+
+def rotation_changes(current: Optional[List[str]], previous: Optional[List[str]]) -> Optional[int]:
+    """How many of the previous XI are not starting now (0 = same eleven)."""
+    if not current or not previous:
+        return None
+    current_keys = {_player_key(n) for n in current if n}
+    previous_keys = {_player_key(n) for n in previous if n}
+    return max(0, len(previous_keys) - len(current_keys & previous_keys))
+
+
+def missing_starters(previous: Optional[List[str]], injured: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Players of the previous XI that appear in the current absence list."""
+    previous_keys = {_player_key(n) for n in (previous or []) if n}
+    return [p for p in (injured or []) if _player_key(p.get("player")) in previous_keys]
 
 
 def parse_lineups(response: Optional[List[Dict[str, Any]]], home_name: Optional[str],
@@ -114,11 +137,46 @@ def lineups_for_match(db: Session, external_id: str) -> Optional[Dict[str, Any]]
              .filter(MatchCompetitor.match_id == m.id).all())
     names = {mc.side: (mc.competitor.name if mc.competitor else None) for mc in links}
     extra = m.extra_data or {}
+    lineups = extra.get("lineups")
+    injured_teams = (((m.league.config if m.league else None) or {}).get("injuries") or {}).get("teams") or {}
+    context: Dict[str, Any] = {}
+    for mc in links:
+        side = mc.side
+        if side not in ("home", "away"):
+            continue
+        team = names.get(side)
+        current_xi = None
+        if lineups:
+            current_xi = [p.get("name") for p in (lineups.get(side) or {}).get("startXI") or []]
+        prev = (db.query(Match).join(MatchCompetitor, MatchCompetitor.match_id == Match.id)
+                .filter(MatchCompetitor.competitor_id == mc.competitor_id, Match.status == "FINISHED",
+                        Match.match_date < m.match_date, Match.extra_data["lineups"].isnot(None))
+                .order_by(Match.match_date.desc()).first())
+        prev_xi, prev_date, prev_opponent = None, None, None
+        if prev is not None:
+            prev_links = (db.query(MatchCompetitor).options(joinedload(MatchCompetitor.competitor))
+                          .filter(MatchCompetitor.match_id == prev.id).all())
+            prev_mc = next((x for x in prev_links if x.competitor_id == mc.competitor_id), None)
+            if prev_mc is not None:
+                prev_side = prev_mc.side
+                prev_xi = [p.get("name") for p in ((prev.extra_data or {}).get("lineups") or {})
+                           .get(prev_side, {}).get("startXI") or []]
+                prev_date = to_bogota(prev.match_date).strftime("%Y-%m-%d")
+                prev_opponent = next((x.competitor.name for x in prev_links
+                                      if x.side != prev_side and x.competitor), None)
+        context[side] = {
+            "changes": rotation_changes(current_xi, prev_xi),
+            "previousDate": prev_date, "previousOpponent": prev_opponent,
+            "missing": missing_starters(prev_xi, injured_teams.get(team_name(team or "")) or []),
+        }
     return {
         "matchId": m.external_id, "status": m.status,
         "date": to_bogota(m.match_date).strftime("%Y-%m-%d"),
         "home": names.get("home"), "away": names.get("away"),
-        "lineups": extra.get("lineups"), "at": extra.get("lineups_at"),
+        "lineups": lineups, "at": extra.get("lineups_at"),
+        "context": context,
         "note": ("Alineaciones de API-Football. Se publican cerca del inicio; si todavía no están, "
-                 "el panel lo dice y se reintenta. Contexto descriptivo, no es una señal de apuesta."),
+                 "el panel lo dice y se reintenta. «Cambios» compara con el último once guardado del equipo "
+                 "y «bajas del último once» cruza esa alineación con la lista de ausencias actual. "
+                 "Contexto descriptivo, no es una señal de apuesta."),
     }

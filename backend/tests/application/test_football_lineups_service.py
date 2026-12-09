@@ -1,4 +1,5 @@
-from src.application.football_lineups_service import parse_lineups
+from src.application.football_lineups_service import (missing_starters, parse_lineups,
+                                                      rotation_changes)
 
 
 def item(team, formation="4-3-3", coach="Entrenador", xi=("Jugador Uno", "Jugador Dos"), subs=("Suplente Uno",)):
@@ -23,3 +24,24 @@ def test_a_response_without_both_sides_is_not_a_lineup():
     assert parse_lineups([item("Manchester City")], "Man City", "Betis") is None
     assert parse_lineups([], "A", "B") is None
     assert parse_lineups(None, "A", "B") is None
+
+
+def test_rotation_counts_previous_starters_who_are_not_starting_now():
+    previous = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete", "Ocho", "Nueve", "Diez", "Once"]
+    current = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete", "Ocho", "Nuevo A", "Nuevo B", "Nuevo C"]
+    assert rotation_changes(current, previous) == 3
+    assert rotation_changes(previous, previous) == 0
+    assert rotation_changes(current, None) is None and rotation_changes(None, previous) is None
+
+
+def test_missing_starters_cross_the_previous_xi_with_the_absence_list():
+    previous = ["V. Milinkovic-Savic", "G. Di Lorenzo", "S. Lobotka"]
+    injured = [{"player": "S. Lobotka", "reason": "lesión de tobillo"},
+               {"player": "R. Marin", "reason": "tarjeta roja"}]
+    missing = missing_starters(previous, injured)
+    assert [p["player"] for p in missing] == ["S. Lobotka"]
+    assert missing_starters(None, injured) == []
+
+
+def test_names_compare_without_accents_or_case():
+    assert rotation_changes(["Á. Vergara"], ["A. Vergara"]) == 0
