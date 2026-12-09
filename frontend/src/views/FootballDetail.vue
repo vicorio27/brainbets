@@ -79,6 +79,8 @@
 
       <FootballSeasonContext :match-id="match.matchId" :key="match.matchId" />
 
+      <FootballLineups :match-id="match.matchId" :key="match.matchId" />
+
       <section v-if="predictions.length" class="mt-4 rounded-lg border border-slate-200 bg-white p-3 text-sm">
         <h2 class="text-sm font-semibold text-slate-800">Predicciones del modelo</h2>
         <div v-for="p in predictions" :key="p.predictionId" class="mt-1 flex justify-between text-xs">
@@ -108,6 +110,7 @@ import ComboBar from '../components/ComboBar.vue'
 import FootballSimulation from '../components/FootballSimulation.vue'
 import FootballTeamMetrics from '../components/FootballTeamMetrics.vue'
 import FootballSeasonContext from '../components/FootballSeasonContext.vue'
+import FootballLineups from '../components/FootballLineups.vue'
 import FootballFlags from '../components/FootballFlags.vue'
 import FootballNews from '../components/FootballNews.vue'
 

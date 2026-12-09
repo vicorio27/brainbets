@@ -1288,6 +1288,35 @@ def get_router() -> APIRouter:
         storage = os.environ.get("STORAGE_PATH", "/storage")
         return season_backfill(db, storage, season=season, league_ids=[league] if league else None)
 
+    @r.post("/matches/football/lineups-backfill")
+    def football_lineups_backfill(
+        background_tasks: BackgroundTasks,
+        days: int = 14,
+        max_calls: int = 300,
+        wait: bool = False,
+    ):
+        """Starting XI and substitutes of recent finished and upcoming matches, 1 call each."""
+        from src.application.football_lineups_service import run as lineups_run
+
+        storage = os.environ.get("STORAGE_PATH", "/storage")
+
+        def _run():
+            from src.infrastructure.database import SessionLocal
+
+            session = SessionLocal()
+            try:
+                logging.warning("[FOOTBALL-LINEUPS] %s", lineups_run(session, storage, max_calls=max_calls, days=days))
+            except Exception as e:
+                logging.warning("[FOOTBALL-LINEUPS] failed: %s", e)
+            finally:
+                session.close()
+
+        if wait:
+            _run()
+            return {"finished": True}
+        background_tasks.add_task(_run)
+        return {"started": True}
+
     @r.get("/cache")
     async def get_cached_response(
         url: str,

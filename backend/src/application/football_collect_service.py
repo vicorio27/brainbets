@@ -32,6 +32,7 @@ LEAGUES = {39: "Premier League", 140: "La Liga", 2: "Champions League"}
 DAILY_CAP = int(os.environ.get("API_FOOTBALL_DAILY_CAP", "90"))
 MIN_GAP = float(os.environ.get("API_FOOTBALL_MIN_GAP", "6.5"))      # seconds between calls
 CLOSING_MINUTES = 100          # price a match this close to its start as its "closing" price
+LINEUP_MINUTES = 120           # ask for the starting XI when a match this close to its start
 BOOK_PRIORITY = ["Pinnacle", "Bet365", "Marathonbet", "1xBet", "BetVictor", "William Hill", "Betfair", "SBO"]
 OU_LINES = ("1.5", "2.5", "3.5")
 
@@ -336,7 +337,7 @@ def run(db, insert_fn: Callable[..., Optional[str]], storage: str, now: Optional
     state = _load(state_path)
     sport = db.query(Sport).filter(Sport.code == "football").first()
     since = (now - timedelta(hours=4)).astimezone(timezone.utc)
-    until = (now + timedelta(minutes=30)).astimezone(timezone.utc)
+    until = (now + timedelta(minutes=LINEUP_MINUTES + 10)).astimezone(timezone.utc)
     in_progress = bool(sport and db.query(Match.id).filter(
         Match.sport_id == sport.id, Match.status.in_(["SCHEDULED", "LIVE"]),
         Match.match_date >= since, Match.match_date <= until).first())
@@ -351,6 +352,7 @@ def run(db, insert_fn: Callable[..., Optional[str]], storage: str, now: Optional
     priced: Dict[int, Optional[Dict[str, Any]]] = {}
     extras: Dict[int, Optional[Dict[str, Any]]] = {}
     closing_ids: List[int] = []
+    lineup_ids: List[int] = []
     for fx in fixtures:
         fid = fx["fixture"]["id"]
         if status_of(fx["fixture"]["status"]["short"]) != "SCHEDULED":
@@ -359,6 +361,8 @@ def run(db, insert_fn: Callable[..., Optional[str]], storage: str, now: Optional
         minutes = (kick - now).total_seconds() / 60
         if minutes <= 0:
             continue
+        if minutes <= LINEUP_MINUTES:
+            lineup_ids.append(fid)
         near = minutes <= CLOSING_MINUTES and fid not in closing
         if p["full"] or near:
             item = prov.odds(fid)
@@ -388,6 +392,14 @@ def run(db, insert_fn: Callable[..., Optional[str]], storage: str, now: Optional
         if match is not None:
             extra = dict(match.extra_data or {})
             extra["season_api"] = fx["league"].get("season")
+            if fid in lineup_ids and "lineups" not in extra:
+                from src.application.football_lineups_service import parse_lineups
+                ld = prov.get("fixtures/lineups", {"fixture": fid})
+                if ld is not None:
+                    parsed = parse_lineups(ld.get("response") or [], raw["homeTeam"], raw["awayTeam"])
+                    if parsed:
+                        extra["lineups"] = parsed
+                        extra["lineups_at"] = datetime.now(timezone.utc).isoformat()
             if extras.get(fid):
                 if fid in closing_ids:
                     extra["odds_extra_closing"] = extras[fid]
@@ -431,7 +443,7 @@ def run(db, insert_fn: Callable[..., Optional[str]], storage: str, now: Optional
             logging.warning("[FOOTBALL-SEASON] failed: %s", e)
     out = {"status": "ok", "full": p["full"], "days": p["days"], "fixtures": len(fixtures),
            "stored": stored, "errors": errors, "priced": len([v for v in priced.values() if v]),
-           "closing": len(closing_ids), "calls": prov.used, "callsToday": prov.calls_today()}
+           "closing": len(closing_ids), "lineups": len(lineup_ids), "calls": prov.used, "callsToday": prov.calls_today()}
     if season:
         out["season"] = season
     return out

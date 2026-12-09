@@ -52,6 +52,16 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="Match not found")
         return data
 
+    @r.get("/{match_id}/football-lineups")
+    def get_football_lineups(match_id: str, service: DataService = Depends(get_data_service)):
+        """Starting XI, formation, coach and substitutes of both teams (published near kick-off)."""
+        from src.application.football_lineups_service import lineups_for_match
+
+        data = lineups_for_match(service.db, match_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="Match not found")
+        return data
+
     @r.get("/{match_id}/football-season-context")
     def get_football_season_context(match_id: str, service: DataService = Depends(get_data_service)):
         """The season's table row and current injuries/suspensions of both teams (descriptive)."""
