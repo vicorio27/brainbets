@@ -177,6 +177,22 @@ def test_card_timing_rows_are_in_the_metrics_group():
     assert timing["avgFirstCardMinute"]["value"] == 10 and timing["avgFirstSubMinute"]["value"] == 55
 
 
+def test_goalkeeper_and_passing_rows_from_already_stored_stats():
+    stats = {"home": {"goalkeeper_saves": 4, "goals_prevented": 0.5, "passes_accurate": 40, "total_passes": 50,
+                      "shots_insidebox": 8, "shots_outsidebox": 5, "blocked_shots": 2, "free_kicks": 3},
+             "away": {"goalkeeper_saves": 2, "goals_prevented": -0.2, "passes_accurate": 30, "total_passes": 50,
+                      "shots_insidebox": 4, "shots_outsidebox": 3, "blocked_shots": 1, "free_kicks": 2}}
+    rows = [mk(day=f"2026-01-{i + 1:02d}", stats=stats) for i in range(10)]
+    groups = {g["key"]: {r["key"]: r for r in g["rows"]} for g in tm.team_metric_rows(rows)["groups"]}
+    deeper = groups["deeper"]
+    assert deeper["savesAvg"]["value"] == 4.0 and deeper["savesAvg"]["n"] == 10
+    assert deeper["goalsPreventedAvg"]["value"] == 0.5
+    assert deeper["passAccuracyPct"]["value"] == 0.8 and deeper["passAccuracyPct"]["n"] == 10
+    assert deeper["shotsInsideBoxAvg"]["value"] == 8.0
+    assert deeper["shotsOutsideBoxAvg"]["value"] == 5.0
+    assert deeper["blockedShotsAvg"]["value"] == 2.0
+
+
 def test_referee_averages_use_only_his_matches():
     stats = {"home": {"fouls": 10}, "away": {"fouls": 12}}
     rows = [mk(day=f"2026-01-{i + 1:02d}", referee="Árbitro Uno",

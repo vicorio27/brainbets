@@ -402,6 +402,16 @@ def team_metric_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     xg = _pairs(rows, "expected_goals")
     possession = _pairs(rows, "ball_possession")
     offsides = _pairs(rows, "offsides")
+    saved_pairs = _pairs(rows, "goalkeeper_saves")
+    prevented = _pairs(rows, "goals_prevented")
+    inside = _pairs(rows, "shots_insidebox")
+    outside = _pairs(rows, "shots_outsidebox")
+    blocked = _pairs(rows, "blocked_shots")
+    pass_acc = []
+    for x in rows:
+        acc, total = _pair(x, "passes_accurate"), _pair(x, "total_passes")
+        if acc is not None and total is not None and total[0]:
+            pass_acc.append((acc[0], total[0]))
     card_profile = team_card_profile(rows)
 
     home_wins = sum(1 for s, r in home_scored if s > r)
@@ -422,6 +432,7 @@ def team_metric_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     over35c = sum(1 for a, b in cards_pair if a + b >= 4)
     over45c = sum(1 for a, b in cards_pair if a + b >= 5)
     reds_n = sum(1 for v in reds_known if v)
+    pass_pct = _pct(sum(a for a, _ in pass_acc), sum(b for _, b in pass_acc)) if pass_acc else None
 
     groups = [
         {"key": "result", "label": "Resultado", "rows": [
@@ -491,6 +502,14 @@ def team_metric_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             _avg_row("xgAgainstAvg", "xG en contra por partido", [b for _, b in xg]),
             _avg_row("possessionAvg", "Posesión (%)", [a for a, _ in possession], 1, total=False),
             _avg_row("offsidesAvg", "Fueras de juego por partido", [a for a, _ in offsides]),
+        ]},
+        {"key": "deeper", "label": "Portería y uso del balón", "rows": [
+            _avg_row("savesAvg", "Paradas del portero por partido", [a for a, _ in saved_pairs]),
+            _avg_row("goalsPreventedAvg", "Goles evitados por el portero", [a for a, _ in prevented]),
+            _row("passAccuracyPct", "Precisión de pase", pass_pct, len(pass_acc), "pct"),
+            _avg_row("shotsInsideBoxAvg", "Tiros dentro del área por partido", [a for a, _ in inside]),
+            _avg_row("shotsOutsideBoxAvg", "Tiros fuera del área por partido", [a for a, _ in outside]),
+            _avg_row("blockedShotsAvg", "Tiros bloqueados por partido", [a for a, _ in blocked]),
         ]},
     ]
     return {"groups": groups}
