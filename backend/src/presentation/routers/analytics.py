@@ -65,6 +65,13 @@ def get_router() -> APIRouter:
 
         return report(db, days=days)
 
+    @r.get("/sample-status")
+    def get_sample_status(db: Session = Depends(get_db)):
+        """How much evidence each lab / signal has and how much is still missing."""
+        from src.application.sample_status_service import report
+
+        return report(db)
+
     @r.get("/lab")
     def get_lab():
         """Shadow models under test against the bookmaker (read from the

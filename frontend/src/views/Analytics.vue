@@ -35,6 +35,8 @@
         />
       </div>
 
+      <SampleStatus />
+
       <!-- Accuracy por día -->
       <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-4 mt-6">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
@@ -182,6 +184,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useAnalyticsStore } from '../stores/analytics.js'
 import KpiCard from '../components/KpiCard.vue'
+import SampleStatus from '../components/SampleStatus.vue'
 
 const analyticsStore = useAnalyticsStore()
 const rangeDays = ref(60)
