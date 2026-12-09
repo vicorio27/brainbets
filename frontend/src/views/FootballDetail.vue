@@ -47,6 +47,30 @@
         </p>
       </section>
 
+      <section v-if="cardOdds" class="mt-4 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        <h2 class="text-sm font-semibold text-slate-800">Cuotas de tarjetas (la casa)</h2>
+        <div v-if="cardLines(cardOdds.cards).length" class="mt-1 flex flex-wrap gap-2 text-xs">
+          <span v-for="l in cardLines(cardOdds.cards)" :key="l.line" class="rounded bg-slate-50 px-2 py-1">
+            Total {{ l.line }}: más <b>{{ l.over }}</b> · menos <b>{{ l.under }}</b>
+          </span>
+        </div>
+        <div v-if="cardLines(cardOdds.homeCards).length || cardLines(cardOdds.awayCards).length" class="mt-1 flex flex-wrap gap-2 text-xs">
+          <span v-for="l in cardLines(cardOdds.homeCards)" :key="'h' + l.line" class="rounded bg-slate-50 px-2 py-1">
+            {{ match.homeTeam }} {{ l.line }}: más <b>{{ l.over }}</b> · menos <b>{{ l.under }}</b>
+          </span>
+          <span v-for="l in cardLines(cardOdds.awayCards)" :key="'a' + l.line" class="rounded bg-slate-50 px-2 py-1">
+            {{ match.awayTeam }} {{ l.line }}: más <b>{{ l.over }}</b> · menos <b>{{ l.under }}</b>
+          </span>
+        </div>
+        <p v-if="cardOdds.firstCard" class="mt-1 text-xs">
+          Primera tarjeta: {{ match.homeTeam }} <b>{{ cardOdds.firstCard.home }}</b> · empate <b>{{ cardOdds.firstCard.draw }}</b> ·
+          {{ match.awayTeam }} <b>{{ cardOdds.firstCard.away }}</b>
+        </p>
+        <p class="mt-1 text-xs text-slate-600">
+          Cuota de la casa (solo líneas .5). Es contexto: todavía no se ha medido contra el resultado ni contra el árbitro.
+        </p>
+      </section>
+
       <FootballNews :news="match.teamNews" :home="match.homeTeam" :away="match.awayTeam" :status="match.status" />
 
       <FootballSimulation :match-id="match.matchId" :key="match.matchId" />
@@ -103,6 +127,13 @@ onMounted(async () => {
 })
 
 const picks = computed(() => (match.value ? likelyPicks(match.value) : []))
+
+const cardOdds = computed(() => {
+  const x = match.value?.oddsExtra || {}
+  const has = (m) => !!m && Object.keys(m).length > 0
+  return (has(x.cards) || has(x.homeCards) || has(x.awayCards) || !!x.firstCard) ? x : null
+})
+const cardLines = (m) => Object.entries(m || {}).map(([line, p]) => ({ line, over: p.over, under: p.under }))
 
 // Registering a bet ("Mis apuestas"), football side: its own combo, never mixed with tennis.
 const combo = useFootballComboStore()

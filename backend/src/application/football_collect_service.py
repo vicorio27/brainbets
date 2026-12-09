@@ -120,13 +120,20 @@ EXTRA_OU = {
     "Goals Over/Under - Second Half": "secondHalf",
     "Corners Over Under": "corners",
 }
+CARD_OU = {
+    "Cards Over/Under": "cards",
+    "Home Team Total Cards": "homeCards",
+    "Away Team Total Cards": "awayCards",
+}
 DC_KEYS = {"home/draw": "1X", "draw/away": "X2", "home/away": "12"}
 
 
 def extra_prices(odds_item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Markets we store only to measure them (never sent to the engine): double chance, goals over/under
-    on every line (0.5 to 4.5), goals by half and total corners. One reference book per market (BOOK_PRIORITY).
-    -> {doubleChance: {1X, X2, 12}, goals|firstHalf|secondHalf|corners: {line: {over, under}}, book: {market: name}}"""
+    on every line (0.5 to 4.5), goals by half, total corners, total cards (and per team) and which team
+    gets the first card. One reference book per market (BOOK_PRIORITY).
+    -> {doubleChance: {1X, X2, 12}, goals|firstHalf|secondHalf|corners|cards|homeCards|awayCards:
+        {line: {over, under}}, firstCard: {home, draw, away}, book: {market: name}}"""
     books = (odds_item or {}).get("bookmakers") or []
     order = sorted(books, key=lambda b: BOOK_PRIORITY.index(b.get("name")) if b.get("name") in BOOK_PRIORITY else 99)
     out: Dict[str, Any] = {}
@@ -150,6 +157,22 @@ def extra_prices(odds_item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 if lines:
                     out[EXTRA_OU[name]] = lines
                     out.setdefault("book", {})[EXTRA_OU[name]] = bk.get("name")
+            elif name in CARD_OU and CARD_OU[name] not in out:
+                card_lines: Dict[str, Dict[str, float]] = {}
+                for v in vals:
+                    parts = str(v.get("value", "")).split()
+                    p = _f(v.get("odd"))
+                    if len(parts) == 2 and parts[0] in ("Over", "Under") and p and parts[1].endswith(".5"):
+                        card_lines.setdefault(parts[1], {})["over" if parts[0] == "Over" else "under"] = p
+                card_lines = {k: v for k, v in card_lines.items() if "over" in v and "under" in v}
+                if card_lines:
+                    out[CARD_OU[name]] = card_lines
+                    out.setdefault("book", {})[CARD_OU[name]] = bk.get("name")
+            elif name == "First Card Received (3 way)" and "firstCard" not in out:
+                fc = {str(v.get("value", "")).lower(): _f(v.get("odd")) for v in vals}
+                if all(fc.get(k) for k in ("home", "draw", "away")):
+                    out["firstCard"] = {"home": fc["home"], "draw": fc["draw"], "away": fc["away"]}
+                    out.setdefault("book", {})["firstCard"] = bk.get("name")
     return out or None
 
 

@@ -73,15 +73,24 @@ def test_plan_full_once_a_day_then_only_when_something_is_on():
     assert not fc.plan(datetime(2026, 11, 24, 1, 0, tzinfo=BOGOTA_TZ), {}, False)["full"]   # before 03:00
 
 
-def test_extra_prices_keep_double_chance_halves_and_corners():
+def test_extra_prices_keep_double_chance_halves_corners_and_cards():
     from src.application.football_collect_service import extra_prices
     item = {"bookmakers": [{"name": "Bet365", "bets": [
         {"name": "Double Chance", "values": [{"value": "Home/Draw", "odd": "1.36"}, {"value": "Home/Away", "odd": "1.30"}, {"value": "Draw/Away", "odd": "1.57"}]},
         {"name": "Goals Over/Under First Half", "values": [{"value": "Over 0.5", "odd": "1.36"}, {"value": "Under 0.5", "odd": "3.00"}]},
         {"name": "Corners Over Under", "values": [{"value": "Over 10.5", "odd": "1.82"}, {"value": "Under 10.5", "odd": "1.98"}]},
+        {"name": "Cards Over/Under", "values": [{"value": "Over 3.5", "odd": "1.62"}, {"value": "Under 3.5", "odd": "2.20"},
+                                                {"value": "Over 3.0", "odd": "1.30"}, {"value": "Under 3.0", "odd": "3.37"}]},
+        {"name": "Home Team Total Cards", "values": [{"value": "Over 1.5", "odd": "1.50"}, {"value": "Under 1.5", "odd": "2.50"}]},
+        {"name": "Away Team Total Cards", "values": [{"value": "Over 1.5", "odd": "1.50"}, {"value": "Under 1.5", "odd": "2.50"}]},
+        {"name": "First Card Received (3 way)", "values": [{"value": "Home", "odd": "1.83"}, {"value": "Draw", "odd": "19"}, {"value": "Away", "odd": "1.91"}]},
     ]}]}
     out = extra_prices(item)
     assert out["doubleChance"] == {"1X": 1.36, "12": 1.3, "X2": 1.57}
     assert out["firstHalf"]["0.5"] == {"over": 1.36, "under": 3.0}
     assert out["corners"]["10.5"]["over"] == 1.82
+    assert out["cards"] == {"3.5": {"over": 1.62, "under": 2.2}}       # the whole 3.0 line is skipped
+    assert out["homeCards"]["1.5"] == {"over": 1.5, "under": 2.5}
+    assert out["awayCards"]["1.5"] == {"over": 1.5, "under": 2.5}
+    assert out["firstCard"] == {"home": 1.83, "draw": 19.0, "away": 1.91}
     assert extra_prices({"bookmakers": []}) is None
