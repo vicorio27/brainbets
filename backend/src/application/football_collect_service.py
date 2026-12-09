@@ -396,6 +396,19 @@ def run(db, insert_fn: Callable[..., Optional[str]], storage: str, now: Optional
         state["full_day"] = p["today"]
     state["closing"] = (list(closing) + closing_ids)[-200:]
     _save(state_path, state)
-    return {"status": "ok", "full": p["full"], "days": p["days"], "fixtures": len(fixtures),
-            "stored": stored, "errors": errors, "priced": len([v for v in priced.values() if v]),
-            "closing": len(closing_ids), "calls": prov.used, "callsToday": prov.calls_today()}
+    season = None
+    if p["full"] and state.get("season_day") != p["today"]:
+        # Once a day, keep the table and the current absences fresh (2 calls per league; no-op if the cap is hit).
+        try:
+            from src.application.football_season_service import backfill as season_backfill
+            season = season_backfill(db, storage)
+            state["season_day"] = p["today"]
+            _save(state_path, state)
+        except Exception as e:
+            logging.warning("[FOOTBALL-SEASON] failed: %s", e)
+    out = {"status": "ok", "full": p["full"], "days": p["days"], "fixtures": len(fixtures),
+           "stored": stored, "errors": errors, "priced": len([v for v in priced.values() if v]),
+           "closing": len(closing_ids), "calls": prov.used, "callsToday": prov.calls_today()}
+    if season:
+        out["season"] = season
+    return out

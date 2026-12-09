@@ -1256,7 +1256,8 @@ def get_router() -> APIRouter:
 
     @r.post("/matches/football/events-backfill")
     def football_events_backfill(background_tasks: BackgroundTasks, max_calls: int = 5000):
-        """Goal minutes, red cards and the half-time score of finished football matches, 1 call each."""
+        """Goal minutes, red cards, cards, substitutions, referee and the half-time score of finished
+        football matches, 1 call each."""
         from src.application.football_events_service import run as events_run
 
         storage = os.environ.get("STORAGE_PATH", "/storage")
@@ -1274,6 +1275,18 @@ def get_router() -> APIRouter:
 
         background_tasks.add_task(_run)
         return {"started": True}
+
+    @r.post("/matches/football/season-backfill")
+    def football_season_backfill(
+        season: int = 2026,
+        league: Optional[int] = None,
+        db: Session = Depends(get_db),
+    ):
+        """Standings + current injuries of the season, 2 calls per league. Stored on leagues.config."""
+        from src.application.football_season_service import backfill as season_backfill
+
+        storage = os.environ.get("STORAGE_PATH", "/storage")
+        return season_backfill(db, storage, season=season, league_ids=[league] if league else None)
 
     @r.get("/cache")
     async def get_cached_response(

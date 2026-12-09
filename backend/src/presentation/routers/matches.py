@@ -52,6 +52,16 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="Match not found")
         return data
 
+    @r.get("/{match_id}/football-season-context")
+    def get_football_season_context(match_id: str, service: DataService = Depends(get_data_service)):
+        """The season's table row and current injuries/suspensions of both teams (descriptive)."""
+        from src.application.football_season_service import context_for_match
+
+        data = context_for_match(service.db, match_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="Match not found")
+        return data
+
     @r.get("/{match_id}/tennis-match-report")
     def get_tennis_match_report(match_id: str, service: DataService = Depends(get_data_service)):
         """Which counter repeated most in a finished tennis match (aces, double faults, breaks,
