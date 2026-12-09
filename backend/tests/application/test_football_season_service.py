@@ -47,3 +47,14 @@ def test_reason_translation_keeps_unknown_text():
     assert fs.translate_reason("Hamstring Injury") == "lesión de isquiotibiales"
     assert fs.translate_reason("Rare Thing") == "Rare Thing"
     assert fs.translate_reason(None) is None
+
+
+def test_historical_archive_keeps_the_latest_record_of_every_player():
+    response = [
+        {"player": {"name": "P1", "reason": "Knee Injury", "type": "Missing Fixture"},
+         "team": {"name": "Alaves"}, "fixture": {"date": "2026-10-01T20:00:00+00:00"}},
+        {"player": {"name": "P2", "reason": "Suspended", "type": "Missing Fixture"},
+         "team": {"name": "Alaves"}, "fixture": {"date": "2026-11-15T20:00:00+00:00"}},
+    ]
+    out = fs.parse_injuries(response, days=None)       # historical season: no recency cutoff
+    assert [r["player"] for r in out["Alaves"]] == ["P2", "P1"]

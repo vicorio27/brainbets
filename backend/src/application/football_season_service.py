@@ -34,6 +34,8 @@ REASONS = {
     "bereavement": "duelo", "food poisoning": "intoxicación alimentaria",
     "head injury": "lesión de cabeza", "leg injury": "lesión de pierna", "shoulder injury": "lesión de hombro",
     "inactive": "inactivo", "loan agreement": "acuerdo de cesión", "yellow cards": "acumulación de amarillas",
+    "broken nose": "nariz rota", "health problems": "problemas de salud",
+    "achilles tendon injury": "lesión del tendón de Aquiles",
 }
 
 
@@ -67,11 +69,12 @@ def parse_standings(response: Optional[List[Dict[str, Any]]]) -> List[Dict[str, 
 
 
 def parse_injuries(response: Optional[List[Dict[str, Any]]], today: Optional[str] = None,
-                   days: int = INJURY_DAYS) -> Dict[str, List[Dict[str, Any]]]:
-    """Season injury list -> {team: [current absences]}. Keeps the latest record per player and drops
-    records older than `days`, so the list is the squad's current absences and not the whole season."""
+                   days: Optional[int] = INJURY_DAYS) -> Dict[str, List[Dict[str, Any]]]:
+    """Season injury list -> {team: [absences]}. Keeps the latest record per player; with `days`
+    set, drops records older than that (current absences). With `days=None` it keeps the latest
+    record of every player of the season (historical archive)."""
     today_date = datetime.strptime(today, "%Y-%m-%d").date() if today else now_bogota().date()
-    since = (today_date - timedelta(days=days)).isoformat()
+    since = (today_date - timedelta(days=days)).isoformat() if days is not None else None
     latest: Dict[tuple, Dict[str, Any]] = {}
     for item in response or []:
         team = team_name((item.get("team") or {}).get("name") or "")
@@ -88,7 +91,7 @@ def parse_injuries(response: Optional[List[Dict[str, Any]]], today: Optional[str
                            "detail": (item.get("player") or {}).get("type")}
     out: Dict[str, List[Dict[str, Any]]] = {}
     for rec in latest.values():
-        if rec["date"] >= since:
+        if since is None or rec["date"] >= since:
             out.setdefault(rec["team"], []).append({k: v for k, v in rec.items() if k != "team"})
     for rows in out.values():
         rows.sort(key=lambda x: (x.get("date") or "", x.get("player") or ""), reverse=True)
@@ -115,15 +118,29 @@ def backfill(db: Session, storage: str, season: int = DEFAULT_SEASON, league_ids
             continue
         std = prov.get("standings", {"league": api_id, "season": season})
         inj = prov.get("injuries", {"league": api_id, "season": season})
+        current = season == DEFAULT_SEASON
         rows = parse_standings((std or {}).get("response") or [])
-        teams = parse_injuries((inj or {}).get("response") or [])
+        teams = parse_injuries((inj or {}).get("response") or [], days=INJURY_DAYS if current else None)
+        code = season_code(season)
         cfg = dict(lg.config or {})
         fetched = datetime.now(BOGOTA_TZ).isoformat()
+        standings_entry = {"season": season, "code": code, "fetchedAt": fetched, "rows": rows}
+        injuries_entry = {"season": season, "code": code, "fetchedAt": fetched,
+                          "scope": "recent" if current else "season",
+                          "teams": teams, "records": len((inj or {}).get("response") or [])}
+        by_standings = dict(cfg.get("standings_by_season") or {})
+        by_injuries = dict(cfg.get("injuries_by_season") or {})
         if rows:
-            cfg["standings"] = {"season": season, "code": season_code(season), "fetchedAt": fetched, "rows": rows}
+            by_standings[code] = standings_entry
         if inj is not None:
-            cfg["injuries"] = {"season": season, "code": season_code(season), "fetchedAt": fetched,
-                               "teams": teams, "records": len((inj or {}).get("response") or [])}
+            by_injuries[code] = injuries_entry
+        cfg["standings_by_season"] = by_standings
+        cfg["injuries_by_season"] = by_injuries
+        if current:                       # keep the top-level keys the panel reads for this season
+            if rows:
+                cfg["standings"] = standings_entry
+            if inj is not None:
+                cfg["injuries"] = injuries_entry
         lg.config = cfg                      # new dict (gotcha #43)
         db.commit()
         out["leagues"][name] = {"standings": len(rows), "injuries": len(teams),
@@ -149,25 +166,39 @@ def context_for_match(db: Session, external_id: str) -> Optional[Dict[str, Any]]
              .filter(MatchCompetitor.match_id == m.id).all())
     names = {mc.side: (mc.competitor.name if mc.competitor else None) for mc in links}
     cfg = m.league.config or {}
-    standings = (cfg.get("standings") or {}).get("rows") or []
-    injuries = ((cfg.get("injuries") or {}).get("teams")) or {}
+    code = m.season or ""
+    by_standings = cfg.get("standings_by_season") or {}
+    by_injuries = cfg.get("injuries_by_season") or {}
+    current_code = season_code(DEFAULT_SEASON)
+    st_entry = by_standings.get(code) or (cfg.get("standings") if code in ("", current_code) else None) or {}
+    inj_entry = by_injuries.get(code) or (cfg.get("injuries") if code in ("", current_code) else None) or {}
+    standings = st_entry.get("rows") or []
+    injuries = inj_entry.get("teams") or {}
     home, away = names.get("home"), names.get("away")
+    season_number = st_entry.get("season")
+    label = f"{season_number}-{str(season_number + 1)[-2:]}" if season_number else None
     st = {
-        "season": (cfg.get("standings") or {}).get("season"),
-        "fetchedAt": (cfg.get("standings") or {}).get("fetchedAt"),
+        "season": season_number, "label": label,
+        "fetchedAt": st_entry.get("fetchedAt"),
         "home": _find(standings, home), "away": _find(standings, away),
     }
     inj = {
-        "season": (cfg.get("injuries") or {}).get("season"),
-        "fetchedAt": (cfg.get("injuries") or {}).get("fetchedAt"),
+        "season": inj_entry.get("season"), "label": label,
+        "fetchedAt": inj_entry.get("fetchedAt"),
+        "scope": inj_entry.get("scope") or "recent",
         "home": injuries.get(team_name(home) if home else "", []),
         "away": injuries.get(team_name(away) if away else "", []),
     }
+    note = ("Clasificación y ausencias de la temporada actual según API-Football. La lista de lesiones/sanciones "
+            "se queda con el último registro de cada jugador de las últimas 3 semanas. Es contexto descriptivo: "
+            "no está medido contra la cuota y no es una señal de apuesta.")
+    if inj["scope"] == "season":
+        note = (f"Clasificación y ausencias registradas de la temporada {label or ''} según API-Football. "
+                "Las ausencias son el último registro de cada jugador en esa temporada, no las del día del partido. "
+                "Es contexto descriptivo: no está medido contra la cuota y no es una señal de apuesta.")
     return {
         "matchId": m.external_id, "league": m.league.name, "home": home, "away": away,
         "date": to_bogota(m.match_date).strftime("%Y-%m-%d"),
         "standings": st, "injuries": inj,
-        "note": ("Clasificación y ausencias de la temporada actual según API-Football. La lista de "
-                 "lesiones/sanciones se queda con el último registro de cada jugador de las últimas 3 semanas. "
-                 "Es contexto descriptivo: no está medido contra la cuota y no es una señal de apuesta."),
+        "note": note,
     }

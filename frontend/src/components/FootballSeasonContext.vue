@@ -9,7 +9,7 @@
       <p v-else-if="error" class="text-amber-800">No se pudo cargar: {{ error }}</p>
       <template v-else-if="data">
         <template v-if="data.standings.home || data.standings.away">
-          <h3 class="text-sm font-semibold text-slate-800">Clasificación {{ data.standings.season }}</h3>
+          <h3 class="text-sm font-semibold text-slate-800">Clasificación {{ data.standings.label || data.standings.season }}</h3>
           <div class="overflow-x-auto" tabindex="0">
             <table class="w-full min-w-[38rem] text-left">
               <thead class="text-slate-500">
@@ -41,8 +41,12 @@
         <p v-else class="text-slate-500">Todavía no se ha cargado la clasificación de esta liga.</p>
 
         <section>
-          <h3 class="text-sm font-semibold text-slate-800">Ausencias recientes</h3>
-          <p class="text-slate-500">Último registro de cada jugador en las últimas 3 semanas (lesión, sanción u otro motivo).</p>
+          <h3 class="text-sm font-semibold text-slate-800">{{ data.injuries.scope === 'season' ? 'Ausencias registradas en la temporada' : 'Ausencias recientes' }}</h3>
+          <p class="text-slate-500">
+            {{ data.injuries.scope === 'season'
+              ? 'Último registro de cada jugador en esa temporada (lesión, sanción u otro motivo).'
+              : 'Último registro de cada jugador en las últimas 3 semanas (lesión, sanción u otro motivo).' }}
+          </p>
           <div class="mt-1 grid grid-cols-1 gap-2 md:grid-cols-2">
             <div v-for="(list, side) in [data.injuries.home, data.injuries.away]" :key="side" class="rounded border border-slate-200 p-2">
               <div class="mb-1 font-medium text-slate-800">{{ side === 0 ? data.home : data.away }}</div>
