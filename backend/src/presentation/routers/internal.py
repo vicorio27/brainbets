@@ -1317,6 +1317,32 @@ def get_router() -> APIRouter:
         background_tasks.add_task(_run)
         return {"started": True}
 
+    @r.post("/matches/tennis/serve-stats-backfill")
+    def tennis_serve_stats_backfill(
+        background_tasks: BackgroundTasks,
+        days: int = 120,
+        wait: bool = False,
+    ):
+        """Fill double faults and break points of finished tennis matches (one call per week)."""
+        from src.application.tennis_serve_backfill_service import backfill as serve_backfill
+
+        def _run():
+            from src.infrastructure.database import SessionLocal
+
+            session = SessionLocal()
+            try:
+                logging.warning("[TENNIS-SERVE] %s", serve_backfill(session, days=days))
+            except Exception as e:
+                logging.warning("[TENNIS-SERVE] failed: %s", e)
+            finally:
+                session.close()
+
+        if wait:
+            _run()
+            return {"finished": True}
+        background_tasks.add_task(_run)
+        return {"started": True}
+
     @r.get("/cache")
     async def get_cached_response(
         url: str,
