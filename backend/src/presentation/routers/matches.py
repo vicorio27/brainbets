@@ -52,6 +52,17 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="Match not found")
         return data
 
+    @r.get("/{match_id}/tennis-match-report")
+    def get_tennis_match_report(match_id: str, service: DataService = Depends(get_data_service)):
+        """Which counter repeated most in a finished tennis match (aces, double faults, breaks,
+        tiebreaks) and what stood out against the ATP average. Descriptive only."""
+        from src.application.tennis_match_report_service import report_for_match
+
+        data = report_for_match(service.db, match_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="Match not found")
+        return data
+
     @r.get("/{match_id}/surface-stats")
     def get_match_surface_stats(match_id: str, service: DataService = Depends(get_data_service)):
         """Career per-surface stats (hard/clay/grass W-L, win rate, Elo) for both

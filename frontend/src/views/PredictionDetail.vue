@@ -246,6 +246,8 @@
 
             <TennisSimulation v-if="tennisMatchId" :match-id="tennisMatchId" :key="tennisMatchId" />
 
+            <TennisMatchReport v-if="tennisMatchId" :match-id="tennisMatchId" :key="tennisMatchId" />
+
             <!-- Surface stats (tennis) -->
             <div v-if="surfaceStatsPlayers.length" class="mt-6">
               <h3 class="text-lg font-semibold text-slate-900 mb-1">Rendimiento por superficie</h3>
@@ -514,6 +516,7 @@ import { useRoute } from 'vue-router'
 import { usePredictionsStore } from '../stores/predictions.js'
 import { formatDateTimeIso } from '../utils/format.js'
 import TennisSimulation from '../components/TennisSimulation.vue'
+import TennisMatchReport from '../components/TennisMatchReport.vue'
 import { betEdge, betKelly, modelEdge, isSuspicious, edgeBadgeClass, formatEdge } from '../utils/edge.js'
 
 const route = useRoute()
