@@ -31,6 +31,17 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="Match not found")
         return data
 
+    @r.get("/{match_id}/football-team-metrics")
+    def get_football_team_metrics(match_id: str, service: DataService = Depends(get_data_service)):
+        """Each team's goal segments and stats, and what the match gave when it is already finished
+        (descriptive only, read from earlier matches: not a betting signal)."""
+        from src.application.football_team_metrics_service import metrics_for_match
+
+        data = metrics_for_match(service.db, match_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="Match not found")
+        return data
+
     @r.get("/{match_id}/tennis-simulation")
     def get_tennis_simulation(match_id: str, service: DataService = Depends(get_data_service)):
         """How a tennis match still to play should unfold set by set (point model; information, not a signal)."""

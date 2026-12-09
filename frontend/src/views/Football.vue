@@ -90,6 +90,7 @@
     <template v-else>
       <section v-for="lg in leagues" :key="lg.name" class="mb-8">
         <h2 class="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">{{ lg.name }}</h2>
+        <FootballTeamMetricsTable :league-id="lg.name" />
         <div v-for="g in lg.groups" :key="g.title" class="mb-4">
           <h3 class="mb-2 text-sm font-semibold text-slate-700">{{ g.title }} <span class="font-normal text-slate-500">({{ g.items.length }})</span></h3>
           <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -106,6 +107,7 @@
 import { computed, onMounted, ref } from 'vue'
 import api from '../stores/api.js'
 import FootballCard from '../components/FootballCard.vue'
+import FootballTeamMetricsTable from '../components/FootballTeamMetricsTable.vue'
 import ComboBar from '../components/ComboBar.vue'
 import FootballBetModes from '../components/FootballBetModes.vue'
 import { pickOfDay } from '../utils/footballPicks.js'

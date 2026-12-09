@@ -43,6 +43,18 @@ def get_router() -> APIRouter:
 
         return get_report() or {"rows": 0, "verdict": {"level": "juntando_muestra", "matches": 0, "needed": 300}}
 
+    @r.get("/football-team-metrics")
+    def get_football_team_metrics(
+        league: Optional[str] = Query(None, description="League id or name; all three default leagues when omitted"),
+        window: int = Query(30, ge=5, le=100),
+        db: Session = Depends(get_db),
+    ):
+        """Per-team goal segments and stats by league (2022-23 onwards). Descriptive only: what each
+        team does, not a signal against the bookmaker's price."""
+        from src.application.football_team_metrics_service import league_tables
+
+        return league_tables(db, league=league, window=window)
+
     @r.get("/lab")
     def get_lab():
         """Shadow models under test against the bookmaker (read from the
