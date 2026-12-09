@@ -324,12 +324,24 @@ def _ref_key(name: Optional[str]) -> str:
     return " ".join(re.findall(r"[a-z]+", base.lower()))
 
 
+def _ref_parts(name: Optional[str]) -> tuple:
+    tokens = _ref_key(name).split()
+    return (tokens[-1], tokens[0][0]) if tokens else ("", "")
+
+
+def _same_referee(a: Optional[str], b: Optional[str]) -> bool:
+    """Same surname and first initial, so 'F. Zwayer' and 'Felix Zwayer' count together
+    (the historical files abbreviate the first name; the API spells it out)."""
+    last_a, initial_a = _ref_parts(a)
+    last_b, initial_b = _ref_parts(b)
+    return bool(last_a) and last_a == last_b and initial_a == initial_b
+
+
 def referee_profile(rows: List[Dict[str, Any]], name: Optional[str]) -> Optional[Dict[str, Any]]:
     """What that referee's matches usually carry (cards, fouls, reds), from the same league scan."""
-    key = _ref_key(name)
-    if not key:
+    if not _ref_key(name):
         return None
-    same = [r for r in rows if _ref_key(r.get("referee")) == key]
+    same = [r for r in rows if _same_referee(r.get("referee"), name)]
     if not same:
         return None
     cards, yellows, reds, fouls = [], [], [], []

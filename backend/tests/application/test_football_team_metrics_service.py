@@ -200,6 +200,7 @@ def test_referee_averages_use_only_his_matches():
                       {"m": 60, "x": 0, "s": "away", "t": "yellow"}], stats=stats) for i in range(6)]
     rows.append(mk(day="2026-02-01", referee="Otro", cards=[{"m": 20, "x": 0, "s": "home", "t": "red"}], stats=stats))
     rows[0]["referee"] = "Árbitro Uno, Spain"          # the API sometimes appends the country
+    rows[1]["referee"] = "A. Uno"                      # the historical files abbreviate the first name
     prof = tm.referee_profile(rows, "Árbitro Uno")
     assert prof["n"] == 6 and prof["matches"] == 6
     assert prof["name"] == "Árbitro Uno"
