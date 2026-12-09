@@ -8,6 +8,19 @@
       <p v-if="loading" class="text-slate-500">Calculando…</p>
       <p v-else-if="error" class="text-amber-800">No se pudo calcular: {{ error }}</p>
       <template v-else-if="data">
+        <p v-if="data.referee" class="rounded bg-slate-50 px-2 py-1">
+          <b>Árbitro:</b> {{ data.referee.name }}
+          <template v-if="data.referee.n === 0"> · sin historial con datos en esta liga.</template>
+          <template v-else-if="data.referee.insufficient">
+            · solo {{ data.referee.n }} partidos con dato; todavía no hay promedio fiable
+            <template v-if="data.referee.cardsAvg != null">({{ data.referee.cardsAvg }} tarjetas por partido)</template>.
+          </template>
+          <template v-else>
+            · {{ data.referee.n }} partidos: <b>{{ data.referee.cardsAvg }}</b> tarjetas y
+            <b>{{ data.referee.foulsAvg }}</b> faltas por partido · <b>{{ pctText(data.referee.redPct) }}</b> con expulsión.
+          </template>
+        </p>
+
         <section v-if="data.report" class="rounded border border-emerald-200 bg-emerald-50 p-2">
           <h3 class="text-sm font-semibold text-emerald-900">Qué se dio más en este partido</h3>
           <p class="mt-1 text-slate-700">

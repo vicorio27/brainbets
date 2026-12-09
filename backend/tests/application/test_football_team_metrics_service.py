@@ -2,6 +2,7 @@ from src.application import football_team_metrics_service as tm
 
 
 def mk(side="home", my=1, rival=0, goals=None, stats=None, halftime=None, reds=None,
+       cards=None, subs=None, referee=None,
        day="2026-01-01", home="Equipo", away="Rival"):
     """One team-relative row as the service builds them (side = the team we follow)."""
     if side == "home":
@@ -12,7 +13,8 @@ def mk(side="home", my=1, rival=0, goals=None, stats=None, halftime=None, reds=N
         h, a = home, away
     return {"matchId": f"M{day}-{side}-{my}-{rival}", "date": day, "home": h, "away": a,
             "homeScore": hs, "awayScore": as_, "side": side,
-            "goals": goals, "reds": reds, "halftime": halftime, "team_stats": stats}
+            "goals": goals, "reds": reds, "halftime": halftime, "team_stats": stats,
+            "cards": cards, "subs": subs, "referee": referee}
 
 
 def test_segment_of_borders():
@@ -145,3 +147,47 @@ def test_league_averages_only_use_matches_with_the_stat():
     assert avg["goals"]["n"] == 3 and avg["goals"]["avg"] == 1.67
     assert avg["corners"]["n"] == 1 and avg["corners"]["avg"] == 12.0
     assert avg["cards"]["n"] == 1 and avg["cards"]["avg"] == 4.0
+
+
+def test_when_a_teams_cards_arrive_and_how_early_it_subs():
+    rows = [mk(day=f"2026-01-{i + 1:02d}", cards=[], subs=[]) for i in range(10)]
+    rows[0] = mk(day="2026-01-01", cards=[{"m": 10, "x": 0, "s": "home", "t": "yellow"},
+                                          {"m": 70, "x": 0, "s": "away", "t": "yellow"}],
+                 subs=[{"m": 50, "x": 0, "s": "home", "in": "A", "out": "B"}])
+    rows[1] = mk(day="2026-01-02", cards=[{"m": 50, "x": 0, "s": "home", "t": "yellow"}],
+                 subs=[{"m": 80, "x": 0, "s": "home", "in": "C", "out": "D"}])
+    rows[2] = mk(day="2026-01-03", cards=[{"m": 88, "x": 0, "s": "home", "t": "yellow"}], subs=[])
+    p = tm.team_card_profile(rows)
+    assert p["n"] == 10 and p["nSubs"] == 10
+    assert p["cardsFirstHalfCount"] == 1 and p["cardsFirstHalfPct"] == 0.1
+    assert p["cardsLast15Count"] == 1 and p["cardsLast15Pct"] == 0.1
+    assert p["avgFirstCardMinute"] == 49          # (10 + 50 + 88) / 3
+    assert p["subsBefore60Count"] == 1 and p["subsBefore60Pct"] == 0.1
+    assert p["avgFirstSubMinute"] == 65           # (50 + 80) / 2
+    assert p["nFirstCards"] == 3 and p["nFirstSubs"] == 2
+
+
+def test_card_timing_rows_are_in_the_metrics_group():
+    rows = [mk(day=f"2026-01-{i + 1:02d}", cards=[], subs=[]) for i in range(10)]
+    rows[0] = mk(day="2026-01-01", cards=[{"m": 10, "x": 0, "s": "home", "t": "yellow"}],
+                 subs=[{"m": 55, "x": 0, "s": "home", "in": "A", "out": "B"}])
+    groups = {g["key"]: {r["key"]: r for r in g["rows"]} for g in tm.team_metric_rows(rows)["groups"]}
+    timing = groups["cardsTiming"]
+    assert timing["cardsFirstHalfPct"]["count"] == 1 and timing["cardsFirstHalfPct"]["n"] == 10
+    assert timing["avgFirstCardMinute"]["value"] == 10 and timing["avgFirstSubMinute"]["value"] == 55
+
+
+def test_referee_averages_use_only_his_matches():
+    stats = {"home": {"fouls": 10}, "away": {"fouls": 12}}
+    rows = [mk(day=f"2026-01-{i + 1:02d}", referee="Árbitro Uno",
+               cards=[{"m": 30, "x": 0, "s": "home", "t": "yellow"},
+                      {"m": 60, "x": 0, "s": "away", "t": "yellow"}], stats=stats) for i in range(6)]
+    rows.append(mk(day="2026-02-01", referee="Otro", cards=[{"m": 20, "x": 0, "s": "home", "t": "red"}], stats=stats))
+    rows[0]["referee"] = "Árbitro Uno, Spain"          # the API sometimes appends the country
+    prof = tm.referee_profile(rows, "Árbitro Uno")
+    assert prof["n"] == 6 and prof["matches"] == 6
+    assert prof["name"] == "Árbitro Uno"
+    assert prof["cardsAvg"] == 2.0 and prof["yellowAvg"] == 2.0
+    assert prof["redPct"] == 0.0 and prof["foulsAvg"] == 22.0
+    assert prof["insufficient"] is False
+    assert tm.referee_profile(rows, "No existe") is None and tm.referee_profile(rows, None) is None

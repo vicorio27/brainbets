@@ -20,7 +20,9 @@ The segment grid (7 segments, `90+` split off) is a NEW definition on purpose: t
     halftime:  {home, away}
     team_stats:{home: {...}, away: {...}}   snake_case numeric values (corner_kicks, fouls, xg...)
 """
+import re
 import time
+import unicodedata
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID
@@ -101,12 +103,16 @@ def team_segment_profile(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     n = len(valid)
     out: Dict[str, Any] = {"n": n, "labels": SEGMENT_LABELS, "insufficient": n < MIN_N,
                            "scoredPct": [None] * 7, "concededPct": [None] * 7,
+                           "scoredCount": [None] * 7, "concededCount": [None] * 7,
+                           "scoredGoals": [None] * 7, "concededGoals": [None] * 7,
                            "scoredInLast10": [False] * 7,
                            "coveredLast30": None, "coveredAll30": False,
                            "coveredLast10": None, "coveredAll10": False,
                            "bestMatch": None,
                            "scoredBothHalvesPct": None, "over05FirstHalfPct": None,
-                           "over05SecondHalfPct": None}
+                           "over05SecondHalfPct": None,
+                           "scoredBothHalvesCount": None, "over05FirstHalfCount": None,
+                           "over05SecondHalfCount": None}
     if not valid:
         return out
 
@@ -248,6 +254,107 @@ def _pairs(rows: List[Dict[str, Any]], key: str) -> List[Tuple[float, float]]:
     return out
 
 
+def team_card_profile(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """When a team's own cards arrive (7 segments) and how early it makes its first change.
+    Only matches that carry `cards` / `subs` (present, even empty) enter each denominator."""
+    card_rows = [r for r in rows if r.get("cards") is not None and r.get("side")]
+    n = len(card_rows)
+    own_seg = [0] * 7
+    any_seg = [0] * 7
+    first_minutes: List[int] = []
+    for r in card_rows:
+        own = [c for c in r["cards"] if c.get("s") == r.get("side")]
+        for i in {segment_of(c) for c in own}:
+            own_seg[i] += 1
+        for i in {segment_of(c) for c in r["cards"]}:
+            any_seg[i] += 1
+        if own:
+            first_minutes.append(min(int(c.get("m") or 0) for c in own))
+    sub_rows = [r for r in rows if r.get("subs") is not None and r.get("side")]
+    first_subs: List[int] = []
+    for r in sub_rows:
+        own = [s for s in r["subs"] if s.get("s") == r.get("side")]
+        if own:
+            first_subs.append(min(int(s.get("m") or 0) for s in own))
+    first_half = sum(1 for r in card_rows
+                     if any(c.get("s") == r.get("side") and segment_of(c) <= 2 for c in r["cards"]))
+    last_15 = sum(1 for r in card_rows
+                  if any(c.get("s") == r.get("side") and segment_of(c) >= 5 for c in r["cards"]))
+    subs_before_60 = sum(1 for m in first_subs if m < 60)
+    return {
+        "n": n,
+        "cardsSegmentsPct": [_pct(c, n) for c in own_seg],
+        "anyCardsSegmentsPct": [_pct(c, n) for c in any_seg],
+        "cardsFirstHalfPct": _pct(first_half, n),
+        "cardsFirstHalfCount": first_half,
+        "cardsLast15Pct": _pct(last_15, n),
+        "cardsLast15Count": last_15,
+        "avgFirstCardMinute": _avg([float(m) for m in first_minutes], 0),
+        "nFirstCards": len(first_minutes),
+        "nSubs": len(sub_rows),
+        "avgFirstSubMinute": _avg([float(m) for m in first_subs], 0),
+        "nFirstSubs": len(first_subs),
+        "subsBefore60Pct": _pct(subs_before_60, len(sub_rows)),
+        "subsBefore60Count": subs_before_60,
+    }
+
+
+def _match_card_counts(row: Dict[str, Any]) -> Optional[Tuple[int, int, int]]:
+    """(cards, yellows, reds) of one match, from the event list or from `team_stats`."""
+    cards = row.get("cards")
+    if cards is not None:
+        yellows = sum(1 for c in cards if c.get("t") == "yellow")
+        reds = sum(1 for c in cards if c.get("t") in ("red", "secondYellow"))
+        return len(cards), yellows, reds
+    y, r = _total(row, "yellow_cards"), _total(row, "red_cards")
+    if y is None or r is None:
+        return None
+    return int(round(y + r)), int(round(y)), int(round(r))
+
+
+def _ref_display(name: Optional[str]) -> Optional[str]:
+    return str(name).split(",")[0].strip() if name else None
+
+
+def _ref_key(name: Optional[str]) -> str:
+    """Same referee written 'Clement Turpin' or 'Clement Turpin, France' has to land in one bucket."""
+    if not name:
+        return ""
+    base = unicodedata.normalize("NFKD", str(name).split(",")[0]).encode("ascii", "ignore").decode("ascii")
+    return " ".join(re.findall(r"[a-z]+", base.lower()))
+
+
+def referee_profile(rows: List[Dict[str, Any]], name: Optional[str]) -> Optional[Dict[str, Any]]:
+    """What that referee's matches usually carry (cards, fouls, reds), from the same league scan."""
+    key = _ref_key(name)
+    if not key:
+        return None
+    same = [r for r in rows if _ref_key(r.get("referee")) == key]
+    if not same:
+        return None
+    cards, yellows, reds, fouls = [], [], [], []
+    for r in same:
+        c = _match_card_counts(r)
+        if c is not None:
+            cards.append(c[0])
+            yellows.append(c[1])
+            reds.append(c[2])
+        f = _total(r, "fouls")
+        if f is not None:
+            fouls.append(f)
+    n = len(cards)
+    return {
+        "name": _ref_display(name),
+        "n": n,
+        "matches": len(same),
+        "cardsAvg": _avg(cards, 1),
+        "yellowAvg": _avg(yellows, 1),
+        "redPct": _pct(sum(1 for x in reds if x > 0), n),
+        "foulsAvg": _avg(fouls, 1),
+        "insufficient": n < 5,
+    }
+
+
 def team_metric_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """§4 grouped metrics of one team: results, goals, segments, corners, cards/fouls, shots/xG.
     Each row carries its own `n`, which only counts matches that have the data it needs."""
@@ -295,6 +402,7 @@ def team_metric_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     xg = _pairs(rows, "expected_goals")
     possession = _pairs(rows, "ball_possession")
     offsides = _pairs(rows, "offsides")
+    card_profile = team_card_profile(rows)
 
     home_wins = sum(1 for s, r in home_scored if s > r)
     away_wins = sum(1 for s, r in away_scored if s > r)
@@ -363,6 +471,18 @@ def team_metric_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             _pct_row("over45Cards", "Más de 4.5 tarjetas en el partido", over45c, len(cards_pair)),
             _pct_row("redCardMatchPct", "Hubo expulsión en el partido", reds_n, len(reds_known)),
             _avg_row("foulsAvg", "Faltas del partido (ambos)", fouls_total),
+        ]},
+        {"key": "cardsTiming", "label": "Cuándo llegan las tarjetas y los cambios", "rows": [
+            _pct_row("cardsFirstHalfPct", "Con tarjeta propia antes del descanso",
+                     card_profile["cardsFirstHalfCount"], card_profile["n"]),
+            _pct_row("cardsLast15Pct", "Con tarjeta propia en los últimos 15 minutos",
+                     card_profile["cardsLast15Count"], card_profile["n"]),
+            _row("avgFirstCardMinute", "Minuto medio de su primera tarjeta",
+                 card_profile["avgFirstCardMinute"], card_profile["nFirstCards"], "avg"),
+            _pct_row("subsBefore60Pct", "Hace un cambio antes del minuto 60",
+                     card_profile["subsBefore60Count"], card_profile["nSubs"]),
+            _row("avgFirstSubMinute", "Minuto medio de su primer cambio",
+                 card_profile["avgFirstSubMinute"], card_profile["nFirstSubs"], "avg"),
         ]},
         {"key": "shots", "label": "Tiros y xG", "rows": [
             _avg_row("shotsAvg", "Tiros por partido", [a for a, _ in shots]),
@@ -481,6 +601,7 @@ def match_report(row: Dict[str, Any], avg: Dict[str, Dict[str, Any]]) -> Dict[st
         "home": row.get("home"), "away": row.get("away"),
         "score": f"{h}-{a}" if h is not None and a is not None else None,
         "counts": counts,
+        "referee": _ref_display(row.get("referee")),
         "mostFrequent": None if most is None else {"key": most[0], "label": most[1], "value": most[2]},
         "standout": standout,
         "hits": hits,
@@ -545,6 +666,9 @@ def _row_from_match(m: Match, side: Optional[str], score: Optional[MatchScore],
         "side": side,
         "goals": extra.get("goals"),
         "reds": extra.get("reds"),
+        "cards": extra.get("cards"),
+        "subs": extra.get("subs"),
+        "referee": extra.get("referee"),
         "halftime": extra.get("halftime"),
         "team_stats": extra.get("team_stats"),
     }
@@ -618,10 +742,6 @@ def _team_block(name: str, rows: List[Dict[str, Any]], avg: Dict[str, Dict[str, 
             "dominant": dominant_summary(reports)}
 
 
-def _league_avg(db: Session, league_id) -> Dict[str, Dict[str, Any]]:
-    return league_averages(_scan_rows(db, league_id))
-
-
 def _report_row_for_match(m: Match, db: Session) -> Dict[str, Any]:
     links = db.query(MatchCompetitor).options(joinedload(MatchCompetitor.competitor)) \
         .filter(MatchCompetitor.match_id == m.id).all()
@@ -635,7 +755,7 @@ def _report_row_for_match(m: Match, db: Session) -> Dict[str, Any]:
 
 def metrics_for_match(db: Session, external_id: str) -> Optional[Dict[str, Any]]:
     """Both teams' profiles and metrics going into this fixture (only earlier matches), plus the
-    "what the match gave" report when it is already finished."""
+    "what the match gave" report and the referee's history when it is already finished."""
     m = db.query(Match).filter(Match.external_id == external_id).first()
     if m is None or m.sport is None or m.sport.code != "football" or not m.league_id:
         return None
@@ -644,7 +764,8 @@ def metrics_for_match(db: Session, external_id: str) -> Optional[Dict[str, Any]]
              .filter(MatchCompetitor.match_id == m.id).all()}
     if "home" not in sides or "away" not in sides:
         return None
-    avg = _league_avg(db, m.league_id)
+    scan = _scan_rows(db, m.league_id)
+    avg = league_averages(scan)
     home_rows = _team_rows(db, sides["home"].competitor_id, m.league_id, m.match_date, WINDOW)
     away_rows = _team_rows(db, sides["away"].competitor_id, m.league_id, m.match_date, WINDOW)
 
@@ -658,6 +779,7 @@ def metrics_for_match(db: Session, external_id: str) -> Optional[Dict[str, Any]]
         "matchId": m.external_id, "league": m.league.name if m.league else None,
         "home": sides["home"].competitor.name, "away": sides["away"].competitor.name,
         "status": m.status, "window": WINDOW, "minN": MIN_N,
+        "referee": referee_profile(scan, (m.extra_data or {}).get("referee")),
         "homeMetrics": _team_block(sides["home"].competitor.name, home_rows, avg),
         "awayMetrics": _team_block(sides["away"].competitor.name, away_rows, avg),
         "report": report,
