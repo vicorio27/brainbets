@@ -59,5 +59,7 @@ n8n_data/
 # Secrets
 .env
 .env.local
+# Agent context (local only, never publish)
+AGENTS.md
 # Playwright UI audit output (screenshots + report, re-generatable)
 frontend/audit/output/

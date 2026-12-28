@@ -149,10 +149,10 @@ Data windows matter and the panels always show the denominator (`n`):
 - **api-tennis:** on 2026-12-09 the provider answered `cod 1006 "Please make the payment for your
   account!"`. Until the account is paid, live tennis collection, score updates and the historical
   serve backfill fail. The code is ready; run the backfill once the account is active again.
-- **API-Football Pro:** paid until **2026-12-23**. While it lasts, `.env` sets
-  `API_FOOTBALL_DAILY_CAP=6000` and `API_FOOTBALL_MIN_GAP=0.3`. **Remove those two lines when the
-  plan expires** so the free-plan defaults (`90` / `6.5`) apply again. Everything already stored
-  (events, stats, tables, injuries, line-ups) remains available after expiry.
+- **API-Football Pro:** expired on **2026-12-23**. The free-plan defaults apply again
+  (`API_FOOTBALL_DAILY_CAP=90`, `API_FOOTBALL_MIN_GAP=6.5`); the Pro overrides (`6000` / `0.3`)
+  were removed from `.env`. Everything already stored (events, stats, tables, injuries,
+  line-ups) remains available. If the plan is renewed, set both values again in `.env`.
 
 ---
 
@@ -464,7 +464,6 @@ an `async def` freezes the whole backend because there is no threadpool).
 ```text
 brainbets/
 ├── docker-compose.yml
-├── AGENTS.md                 # hard-earned context and gotchas for agents (read it)
 ├── .env.example              # copy to .env; never commit real secrets
 ├── backend/
 │   ├── main.py               # FastAPI app (NOT in src/)
@@ -595,9 +594,9 @@ curl -X POST http://localhost:5001/execute/collect/tennis  # per-sport variants 
 | `DATABASE_URL` | yes (compose sets it) | `postgresql://brainbets:brainbets123@postgres:5432/brainbets` |
 | `INTERNAL_API_KEY` | yes | Guards `/api/v1/internal/*`; no default in code |
 | `TENNIS_API_KEY` | tennis | api-tennis key (query param `APIkey`). Also needed by the **backend** for closing-odds capture and serve backfill |
-| `API_FOOTBALL_KEY` | football | api-sports.io key. Pro plan until 2026-12-23 |
-| `API_FOOTBALL_DAILY_CAP` | no | Default `90` (free). Pro: `6000` — **remove after 2026-12-23** |
-| `API_FOOTBALL_MIN_GAP` | no | Default `6.5` s (free). Pro: `0.3` — **remove after 2026-12-23** |
+| `API_FOOTBALL_KEY` | football | api-sports.io key (Pro expired 2026-12-23; free-plan caps now apply) |
+| `API_FOOTBALL_DAILY_CAP` | no | Default `90` (free plan) |
+| `API_FOOTBALL_MIN_GAP` | no | Default `6.5` s (free plan) |
 | `OPENAI_API_KEY` | recommended | GPT-4o-mini reasoning/news. Failures degrade gracefully |
 | `TELEGRAM_TOKEN` / `TELEGRAM_CHAT_ID` | notifications | Bot + workflow notifications |
 | `FOOTBALL_DATA_ORG_TOKEN` | legacy only | Only the frozen proxy path |
@@ -659,7 +658,7 @@ axe-core violations and errors per route/viewport; one-off captures are `shot-*.
 
 ## Important gotchas
 
-Full list in [`AGENTS.md`](AGENTS.md). The ones that bite most:
+The ones that bite most:
 
 - **`async def` + sync SQLAlchemy freezes the backend** (no threadpool). Use plain `def`.
 - **JSONB in-place mutation is silently lost.** Always reassign a new dict.
@@ -697,7 +696,7 @@ Full list in [`AGENTS.md`](AGENTS.md). The ones that bite most:
 ### In progress / next
 
 - Accumulate card-odds samples (~300 matches) → mount the cards lab (same method as corners).
-- Pay/renew api-tennis and API-Football (Pro expires 2026-12-23) or fall back to free-plan caps.
+- Pay/renew api-tennis and API-Football, or run on free-plan caps (defaults restored after Pro expiry on 2026-12-23).
 - Re-run the ensemble walk-forward when validated tennis samples grow (shrinkage should decrease).
 - Re-measure Exact Set Score after its empirical-prior redesign; keep it paused until it earns it.
 
@@ -710,4 +709,4 @@ Full list in [`AGENTS.md`](AGENTS.md). The ones that bite most:
 
 ---
 
-*See [`AGENTS.md`](AGENTS.md) for the full history of decisions, measurements and gotchas.*
+*Decisions, measurements and gotchas are documented in the commit history and in `docs/`.*
