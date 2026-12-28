@@ -5,14 +5,107 @@ predictions inside n8n, validates them against real results, and shows everythin
 dashboard. It also records the user's own bets and measures them against the closing line.
 
 > **Honest status:** BrainBets is a measurement and decision-support system, not a proven
-> profitable betting system. As of 2026-12-09 **no market has a demonstrated edge against the
-> bookmaker**. The model weight in the displayed edge is `0` until a frozen lab proves it beats
-> the closing line out of sample. See [Evidence discipline](#evidence-discipline-what-is-and-is-not-proven).
+> profitable betting system. As of 2026-12-28 **no market has a demonstrated edge against the
+> bookmaker**. Validation accuracy so far is 57.17% overall (3,551 validated predictions:
+> **57.89% tennis, 54.41% football**) — and hit rate is not profitability: the Caja shows every
+> active market losing on flat stakes to date. The model weight in the displayed edge is `0`
+> until a frozen lab proves it beats the closing line out of sample.
+> See [Evidence discipline](#evidence-discipline-what-is-and-is-not-proven).
+
+---
+
+## Screenshots
+
+Real pages of the running app (captured 2026-12-28; regenerate any time with
+`cd frontend && node audit/shot-readme.mjs`):
+
+<p>
+  <img src="docs/screenshots/futbol.png" alt="Football front page: pick of the day, safe bets and shadow-lab status" width="720">
+</p>
+
+Football front door (`/futbol`): today's pick of the day, the safest bets with a real
+bookmaker price, and the two football labs still gathering sample.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/prediccion-detalle.png" alt="Tennis prediction detail with plain-language explanation and anchored edge" width="480"></td>
+    <td><img src="docs/screenshots/caja.png" alt="Bankroll simulator: per-market backtest with verdicts" width="480"></td>
+  </tr>
+  <tr>
+    <td>Prediction detail: explanation, confidence and the market-anchored edge (model weight 0 until proven).</td>
+    <td><b>Caja</b>: honest backtest over real results — per-market yield, Monte Carlo and a single verdict per market.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/futbol-detalle.png" alt="Football match detail: most likely outcomes and card odds" width="480"></td>
+    <td><img src="docs/screenshots/mis-apuestas.png" alt="Registered bets settled automatically with summary by sport" width="480"></td>
+  </tr>
+  <tr>
+    <td>Match detail: most probable outcomes (bookmaker vs model), card odds, news, simulation and team metrics.</td>
+    <td><b>Mis apuestas</b>: your own bets, settled automatically from the final score, with a CLV panel against the closing line.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/analytics.png" alt="Analytics: accuracy KPIs and accuracy by day" width="480"></td>
+    <td><img src="docs/screenshots/dashboard-fiabilidad.png" alt="Dashboard reliability tab by player and surface" width="480"></td>
+  </tr>
+  <tr>
+    <td><b>Analytics</b>: accuracy by day and market, plus the sample-status panel (what we will know, and when).</td>
+    <td><b>Dashboard → Fiabilidad</b>: which market hits most/least for each player on each surface, always with its `n`.</td>
+  </tr>
+</table>
+
+---
+
+## How it works, step by step
+
+BrainBets runs unattended every day; the dashboard is just the window onto a pipeline that
+never stops measuring itself.
+
+1. **Collect (n8n, several times a day).** Workflows fetch fixtures, results and odds from
+   **api-tennis** (ATP singles main draw) and **API-Football** (La Liga, Premier League,
+   Champions League), plus Google News headlines. Everything lands in PostgreSQL through the
+   internal endpoints — pre-match prices are preserved and never overwritten by a re-collect.
+   In the last ~100 minutes before kick-off a second snapshot captures the **closing odds**.
+2. **Enrich and build features.** For each match the backend adds head-to-head, recent form,
+   rest/load, surface, serve/return rates, football team stats/events, line-ups, injuries,
+   standings and referee history — only from data available *before* the match.
+3. **Train (daily, 03:15 Bogotá).** Elo (tennis also per surface, Glicko-2), football Poisson
+   attack/defence, the tennis XGBoost model, confidence calibration, ensemble weights, the
+   market anchor and the frozen shadow labs all retrain. Only predictions created **before**
+   kick-off are ever used for training.
+4. **Predict (Python engine inside n8n).** An ensemble produces probabilities per market
+   (tennis: Match Winner, Set 1 Winner, Total Sets, Exact Set Score, Total Aces; football:
+   1X2, Over/Under 2.5, Both Teams To Score). The displayed edge is **anchored to the
+   bookmaker**: `p = w·p_model + (1−w)·p_market`, and `w` stays `0` until a frozen lab proves
+   the model beats the closing line out of sample — so today every edge is just minus the
+   bookmaker margin, on purpose. GPT-4o-mini only enriches the explanation text, never the numbers.
+5. **Read it in the dashboard.** Today's matches with "most likely" picks (bookmaker price when
+   there is one), conservative/risky/both-sides bet modes, the combo calculator, live
+   point-by-point for tennis, and per-match context (form, fatigue proxies, news, H2H, load).
+6. **Register your bets.** The `+` button on a pick adds it to *Mis apuestas* (one leg per
+   match, before kick-off, tennis and football never mixed). Bets settle automatically when
+   the final score arrives — including mid-match settlement for tennis sets.
+7. **Validate (hourly).** Results are compared against pending predictions; accuracy, live
+   progress and your settled bets update. Predictions that can never be judged (cancelled
+   matches, created after kick-off, no result after 3 days) are closed as cancelled, never
+   counted as failures.
+8. **Measure honestly.** The **Caja** backtests strategies over real validated bets with
+   stored odds (daily rounds, 50% exposure cap, Monte Carlo with honest percentiles, and a
+   significance test per market). **CLV** compares the price taken with the closing line —
+   the earliest signal there is. The **shadow labs** run each candidate model walk-forward
+   against the bookmaker with a frozen specification; a verdict needs 300 post-freeze matches
+   *and* an improvement interval that excludes zero. Until then, the app says so.
+
+Optional layer: **Observer Vision** (`brainbets-vision`, CPU) watches a match video from the
+browser, reads the TV scorebug by OCR and confirms points against the real scoring — a
+measurement lab for effort/fatigue proxies, not an input to predictions. See
+[`services/observer_vision/README.md`](services/observer_vision/README.md).
 
 ---
 
 ## Table of contents
 
+- [Screenshots](#screenshots)
+- [How it works, step by step](#how-it-works-step-by-step)
 - [Current scope](#current-scope)
 - [Architecture](#architecture)
 - [Services](#services)
@@ -108,6 +201,7 @@ Google News ┘        │                     │
 | Telegram bot | `brainbets-telegram-bot` | — | Commands that call the workflow executor |
 | Migration worker | `brainbets-migration-worker` | — | CDC: `storage/*.json` → PostgreSQL, then deletes old files |
 | File writer | `brainbets-file-writer` | 5000 | **Deprecated**, kept for compatibility only |
+| Observer Vision | `brainbets-vision` | 127.0.0.1:8765 | CPU tennis observation service (OCR scoreboard, confirmed points, effort/pose/ball proxies). Not used by the prediction engine; see `services/observer_vision/README.md` |
 
 Backend code runs from the Docker image (it is not a bind mount): after changing anything under
 `backend/src/`, rebuild the backend. Frontend changes need a frontend rebuild. The prediction
@@ -208,8 +302,9 @@ Measured and **kept**:
 - **Bankroll significance test**: flat-stake yield per market with a two-tailed z-test; a market
   is only flagged as real edge/loss when `n ≥ 30` and the 95% CI excludes zero.
 - **CLV (Closing Line Value)**: our price vs the closing price — the earliest honest signal.
-  - Football model predictions (2026-12-09): 126 bets, mean CLV **−0.22%**, 18.3% beat the close.
-  - **User's own bets:** 28 legs / 20 complete bets, mean CLV **+1.1%**, 57.1% beat the close.
+  - Football model predictions (2026-12-28): 250 bets over 86 matches, mean CLV **−0.34%**,
+    18.4% beat the close (Match Winner −0.5%, Both Teams To Score +0.1%, Over/Under 2.5 −0.6%).
+  - **User's own bets:** 29 legs / 21 complete bets, mean CLV **+1.1%**, 55.2% beat the close.
     "Win at least one set": +2.1% (n=14). Small samples — read as early signal, not proof.
   - Tennis model CLV is captured the same way (since 2026-10-02) and shown in the Caja.
 
@@ -230,8 +325,9 @@ improvement interval excluding zero. Changing a spec means moving its freeze dat
 | Football corners | Football | Total corners vs price | 2026-11-24 | 300 |
 | Cards | Football | Total cards vs price | — | lab **not mounted** (odds collected from 2026-12-09; 13 matches with price at first load) |
 
-Snapshot on 2026-12-09 (see Analytics → **Estado de la muestra** for the live numbers):
-Set 1 276/300, Match Winner 257/300, Points 257/257/227, Total Sets 0, football labs 0 —
+Snapshot on 2026-12-28 (see Analytics → **Estado de la muestra** for the live numbers):
+Set 1 276/300, Match Winner 257/300, Points 257/257/227, Total Sets 0, football Over/Under 2.5
+20/300, Corners 40/300, cards odds collected on 56 matches (42 with a closing price) —
 all still gathering sample.
 
 ---
